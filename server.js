@@ -195,7 +195,34 @@ app.get('/:imageFile', (req, res, next) => {
 // ==========================================
 const apiCache = new Map();
 const API_CACHE_TTL_MS = 60 * 1000; // 60 seconds
-const PRODUCT_CARD_FIELDS = '_id name price category subcategory imageUrl isAvailable stockQuantity discountType discountValue isTopSelling isTrending isTopRated';
+const PRODUCT_CARD_FIELDS = '_id name slug price category subcategory imageUrl isAvailable stockQuantity discountType discountValue isTopSelling isTrending isTopRated';
+
+function slugifyProductText(text) {
+    if (!text) return '';
+    return String(text)
+        .toLowerCase()
+        .trim()
+        .replace(/[^a-z0-9\s-]/g, '')
+        .replace(/[\s_]+/g, '-')
+        .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '');
+}
+
+async function generateUniqueProductSlug(rawText, excludeId = null) {
+    let baseSlug = slugifyProductText(rawText);
+    if (!baseSlug) {
+        baseSlug = `product-${Date.now().toString(36)}`;
+    }
+    let candidate = baseSlug;
+    let counter = 2;
+    while (true) {
+        const query = { slug: candidate };
+        if (excludeId) query._id = { $ne: excludeId };
+        const existing = await Product.findOne(query, '_id').lean();
+        if (!existing) return candidate;
+        candidate = `${baseSlug}-${counter++}`;
+    }
+}
 
 function getCachedData(key) {
     const entry = apiCache.get(key);
@@ -2063,15 +2090,18 @@ app.get('/api/products', async (req, res) => {
     }
 });
 
-// Get Single Product by ID
+// Get Single Product by ID or Slug
 app.get('/api/products/:id', async (req, res) => {
     try {
-        // Validate MongoDB ObjectId to prevent CastError 500 when invalid IDs are passed
-        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
-            return res.status(404).json({ success: false, message: "Invalid product ID format" });
-        }
+        const identifier = decodeURIComponent(req.params.id || '').trim();
+        let product = null;
 
-        const product = await Product.findById(req.params.id);
+        if (mongoose.Types.ObjectId.isValid(identifier)) {
+            product = await Product.findById(identifier).lean();
+        }
+        if (!product && identifier) {
+            product = await Product.findOne({ slug: identifier.toLowerCase() }).lean();
+        }
         if (!product) return res.status(404).json({ success: false, message: "Product not found" });
         
         // Get related products (same category or subcategory, excluding this one)
@@ -2760,8 +2790,12 @@ app.post('/api/admin/products', verifyAdminToken, async (req, res) => {
             return res.status(400).json({ success: false, message: "Product image is required" });
         }
 
+        const slugInput = bodyData.slug && String(bodyData.slug).trim() ? bodyData.slug : bodyData.name;
+        const uniqueSlug = await generateUniqueProductSlug(slugInput);
+
         const productData = {
             name: bodyData.name, 
+            slug: uniqueSlug,
             buyingPrice: Number(bodyData.buyingPrice) || 0,
             price: Number(bodyData.price), 
             category: bodyData.category,
@@ -2810,7 +2844,7 @@ app.delete('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
 // Edit / Update Product (Admin)
 app.put('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
     try {
-        const { name, buyingPrice, price, category, subcategory, size, colour, brand, weight, care, additionalInfo, description, stock, discountType, discountValue, image, isTopSelling, isTrending, isTopRated } = req.body;
+        const { name, slug, buyingPrice, price, category, subcategory, size, colour, brand, weight, care, additionalInfo, description, stock, discountType, discountValue, image, isTopSelling, isTrending, isTopRated } = req.body;
         
         const product = await Product.findById(req.params.id);
         if (!product) {
@@ -2818,6 +2852,12 @@ app.put('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
         }
 
         if (name !== undefined) product.name = name.trim();
+        if (slug !== undefined) {
+            const slugInput = slug && String(slug).trim() ? slug : (name !== undefined ? name : product.name);
+            product.slug = await generateUniqueProductSlug(slugInput, product._id);
+        } else if (!product.slug) {
+            product.slug = await generateUniqueProductSlug(product.name, product._id);
+        }
         if (buyingPrice !== undefined) product.buyingPrice = Number(buyingPrice);
         if (price !== undefined) product.price = Number(price);
         if (category !== undefined) product.category = category;

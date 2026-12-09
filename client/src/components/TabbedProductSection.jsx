@@ -1,10 +1,12 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
+import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
+import { getProductUrl } from '@/utils/product';
 
 function getStableReviewCount(id) {
   if (!id) return 12;
@@ -14,6 +16,7 @@ function getStableReviewCount(id) {
 }
 
 export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -72,8 +75,8 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
     return () => { cancelled = true; };
   }, [activeTab, tabs, storeLoading, topSelling, latestProducts]);
 
-  const openProduct = (id) => {
-    window.dispatchEvent(new CustomEvent('openProductModal', { detail: id }));
+  const openProduct = (prod) => {
+    router.push(getProductUrl(prod));
   };
 
   return (
@@ -116,7 +119,7 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
             const discountTag = formatDiscountTag(prod.discountType, prod.discountValue);
             return (
               <div key={prod._id} className="product-card" data-aos="fade-up">
-                <div className="product-image-wrap img-skeleton-wrap" onClick={() => openProduct(prod._id)}>
+                <div className="product-image-wrap img-skeleton-wrap" onClick={() => openProduct(prod)} style={{ cursor: 'pointer' }}>
                   {discountTag && (
                     <div className="discount-badge">{discountTag}</div>
                   )}
@@ -138,7 +141,7 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
                     onError={(e) => { e.target.classList.add('loaded'); e.target.parentElement?.classList.add('loaded'); }}
                   />
                 </div>
-                <div className="product-info-wrap" onClick={() => openProduct(prod._id)}>
+                <div className="product-info-wrap" onClick={() => openProduct(prod)} style={{ cursor: 'pointer' }}>
                   <h3 className="product-name">{prod.name}</h3>
                   <div className="product-rating">
                     <i className="fas fa-star"></i>

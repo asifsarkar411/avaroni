@@ -1,15 +1,17 @@
 'use client';
 import { useState, useEffect, Suspense } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
 import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
+import { getProductUrl } from '@/utils/product';
 
 function CategoryContent() {
     const params = useParams();
     const searchParams = useSearchParams();
+    const router = useRouter();
     const slug = params.slug; // e.g., 'women'
     const subParam = searchParams.get('sub');
 
@@ -21,8 +23,8 @@ function CategoryContent() {
     const { toggleWishlist, isInWishlist } = useWishlist();
     const { categories } = useStoreData();
 
-    const openProduct = (id) => {
-        window.dispatchEvent(new CustomEvent('openProductModal', { detail: id }));
+    const openProduct = (prod) => {
+        router.push(getProductUrl(prod));
     };
 
     useEffect(() => {
@@ -128,7 +130,7 @@ function CategoryContent() {
                         const discountTag = formatDiscountTag(prod.discountType, prod.discountValue);
                         return (
                         <div key={prod._id} className="product-card" data-aos="fade-up">
-                            <div className="product-image-wrap img-skeleton-wrap" onClick={() => openProduct(prod._id)} style={{ cursor: 'pointer' }}>
+                            <div className="product-image-wrap img-skeleton-wrap" onClick={() => openProduct(prod)} style={{ cursor: 'pointer' }}>
                                 {discountTag && <div style={{position: 'absolute', top: '10px', left: '10px', background: '#e60050', color: 'white', padding: '4px 8px', borderRadius: '4px', fontSize: '12px', fontWeight: 'bold', zIndex: 2}}>{discountTag}</div>}
                                 <button className="wishlist-card-btn" title="Save to Wishlist" onClick={(e) => { e.stopPropagation(); toggleWishlist(prod); }} style={{ color: isInWishlist(prod._id) ? '#e60050' : '#888' }}>
                                     <i className={isInWishlist(prod._id) ? "fas fa-heart" : "far fa-heart"}></i>
@@ -143,7 +145,7 @@ function CategoryContent() {
                                     onError={(e) => { e.target.classList.add('loaded'); e.target.parentElement?.classList.add('loaded'); }}
                                 />
                             </div>
-                            <h3 onClick={() => openProduct(prod._id)} style={{ cursor: 'pointer' }}>{prod.name}</h3>
+                            <h3 onClick={() => openProduct(prod)} style={{ cursor: 'pointer' }}>{prod.name}</h3>
                             <p className="price">
                                 {discountTag ? (
                                     <>

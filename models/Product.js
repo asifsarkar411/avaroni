@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 
 const productSchema = new mongoose.Schema({
     name: { type: String, required: true },
+    slug: { type: String, trim: true, lowercase: true },
     buyingPrice: { type: Number, default: 0 },
     price: { type: Number, required: true },
     category: { type: String, required: true },
@@ -25,6 +26,7 @@ const productSchema = new mongoose.Schema({
     isTopRated: { type: Boolean, default: false }
 });
 
+productSchema.index({ slug: 1 });
 productSchema.index({ category: 1, isAvailable: 1 });
 productSchema.index({ isTopSelling: 1 });
 productSchema.index({ isTrending: 1 });

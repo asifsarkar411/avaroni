@@ -2,14 +2,14 @@
 import { useWishlist } from '@/context/WishlistContext';
 import { useCart } from '@/context/CartContext';
 import { getImageUrl } from '@/utils/image';
+import { getProductUrl } from '@/utils/product';
 import Link from 'next/link';
-import ProductModal from '@/components/ProductModal';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 
 export default function WishlistPage() {
+    const router = useRouter();
     const { wishlist, toggleWishlist } = useWishlist();
     const { addToCart } = useCart();
-    const [selectedProductId, setSelectedProductId] = useState(null);
 
     return (
         <div style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto', minHeight: '60vh' }}>
@@ -28,7 +28,7 @@ export default function WishlistPage() {
                 <div className="product-grid" style={{ marginTop: '30px' }}>
                     {wishlist.map(prod => (
                         <div key={prod._id} className="product-card" data-aos="fade-up">
-                            <div className="product-image-wrap" onClick={() => window.dispatchEvent(new CustomEvent('openProductModal', { detail: prod._id }))} style={{ cursor: 'pointer' }}>
+                            <div className="product-image-wrap" onClick={() => router.push(getProductUrl(prod))} style={{ cursor: 'pointer' }}>
                                 <button 
                                     className="wishlist-card-btn" 
                                     title="Remove from Wishlist" 
@@ -42,7 +42,7 @@ export default function WishlistPage() {
                                 </button>
                                 <img src={getImageUrl(prod.imageUrl)} alt={prod.name} className="product-image" loading="lazy" />
                             </div>
-                            <h3 onClick={() => window.dispatchEvent(new CustomEvent('openProductModal', { detail: prod._id }))} style={{ cursor: 'pointer' }}>{prod.name}</h3>
+                            <h3 onClick={() => router.push(getProductUrl(prod))} style={{ cursor: 'pointer' }}>{prod.name}</h3>
                             <p className="price">BDT {prod.price}</p>
                             <button className="btn add-to-cart-btn" onClick={() => { addToCart(prod); toggleWishlist(prod); }} style={{ width: '100%' }}>Move to Cart</button>
                         </div>

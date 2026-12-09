@@ -1,13 +1,10 @@
 'use client';
 import { useState, useEffect } from 'react';
-import dynamic from 'next/dynamic';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
 import MarqueeBanner from './MarqueeBanner';
 import HomePopup from './HomePopup';
 import 'aos/dist/aos.css';
-
-const ProductModal = dynamic(() => import('./ProductModal'), { ssr: false });
 
 export default function ClientLayout({ children }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -50,7 +47,6 @@ export default function ClientLayout({ children }) {
       <MarqueeBanner />
       <Navbar onMenuClick={() => setIsSidebarOpen(true)} />
       <Sidebar isOpen={isSidebarOpen} onClose={() => setIsSidebarOpen(false)} />
-      <ProductModal />
       <main className="page-transition-wrap">{children}</main>
     </>
   );

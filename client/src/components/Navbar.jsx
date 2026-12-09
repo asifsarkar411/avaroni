@@ -7,6 +7,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { getCategoryUrl } from '@/utils/category';
+import { getProductUrl } from '@/utils/product';
 
 export default function Navbar({ onMenuClick }) {
     const router = useRouter();
@@ -114,7 +115,8 @@ export default function Navbar({ onMenuClick }) {
         // 1. If user selects a specific product
         if (val.startsWith('prod:')) {
             const prodId = val.replace('prod:', '');
-            window.dispatchEvent(new CustomEvent('openProductModal', { detail: prodId }));
+            const matched = featuredProducts.find(p => p._id === prodId);
+            router.push(matched ? getProductUrl(matched) : `/product/${encodeURIComponent(prodId)}`);
             setSelectedFilter('all');
             return;
         }
@@ -210,7 +212,7 @@ export default function Navbar({ onMenuClick }) {
                         ) : (
                             searchResults.map(product => (
                                 <div key={product._id} className="search-result-item" onClick={() => {
-                                    window.dispatchEvent(new CustomEvent('openProductModal', { detail: product._id }));
+                                    router.push(getProductUrl(product));
                                     setSearchQuery('');
                                     setSearchResults([]);
                                 }}>

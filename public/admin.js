@@ -1000,6 +1000,7 @@ async function handleAddProduct(e) {
 
     const payload = {
         name: document.getElementById('prod-name').value,
+        slug: document.getElementById('prod-slug') ? document.getElementById('prod-slug').value.trim() : '',
         buyingPrice: document.getElementById('prod-buying-price') ? document.getElementById('prod-buying-price').value : 0,
         price: document.getElementById('prod-price').value,
         category: document.getElementById('prod-category').value,
@@ -1028,6 +1029,8 @@ async function handleAddProduct(e) {
         if (data.success) {
             showToast('Product added successfully!');
             document.getElementById('add-product-form').reset();
+            const slugInput = document.getElementById('prod-slug');
+            if (slugInput) slugInput.dataset.manual = '';
             ['prod-size', 'prod-colour'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el && el._tagsInput) el._tagsInput.syncFromOriginal();
@@ -2592,6 +2595,7 @@ async function openEditModal(id) {
 
     document.getElementById('edit-prod-id').value = prod._id;
     document.getElementById('edit-prod-name').value = prod.name;
+    if (document.getElementById('edit-prod-slug')) document.getElementById('edit-prod-slug').value = prod.slug || '';
     if (document.getElementById('edit-prod-buying-price')) document.getElementById('edit-prod-buying-price').value = prod.buyingPrice || 0;
     document.getElementById('edit-prod-price').value = prod.price;
     document.getElementById('edit-prod-stock').value = prod.stockQuantity;
@@ -2676,6 +2680,7 @@ async function handleEditProductSubmit(e) {
 
     const payload = {
         name: document.getElementById('edit-prod-name').value,
+        ...(document.getElementById('edit-prod-slug') ? { slug: document.getElementById('edit-prod-slug').value.trim() } : {}),
         buyingPrice: document.getElementById('edit-prod-buying-price') ? document.getElementById('edit-prod-buying-price').value : 0,
         price: document.getElementById('edit-prod-price').value,
         category: document.getElementById('edit-prod-category').value,
@@ -5124,3 +5129,32 @@ async function saveIntegrationSettings(type, event) {
         showToast("Error saving configuration", "error");
     }
 }
+
+// Auto-generate product slug from product name on Create Product form
+(function () {
+    function slugifyText(val) {
+        return String(val || '')
+            .toLowerCase()
+            .trim()
+            .replace(/[^a-z0-9\s-]/g, '')
+            .replace(/[\s_]+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-+|-+$/g, '');
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+        const nameInput = document.getElementById('prod-name');
+        const slugInput = document.getElementById('prod-slug');
+        if (!nameInput || !slugInput) return;
+
+        slugInput.addEventListener('input', function () {
+            slugInput.dataset.manual = slugInput.value.trim() ? 'true' : '';
+        });
+
+        nameInput.addEventListener('input', function () {
+            if (slugInput.dataset.manual !== 'true') {
+                slugInput.value = slugifyText(nameInput.value);
+            }
+        });
+    });
+})();
