@@ -43,17 +43,21 @@ export function CartProvider({ children }) {
         }
     };
 
-    const addToCart = (product, quantity = 1, size = '', colour = '') => {
+    const addToCart = (product, quantity = 1, size = '', colour = '', customPrice = null) => {
         let itemIdentifier = product._id;
         if (size) itemIdentifier += `-${size}`;
         if (colour) itemIdentifier += `-${colour}`;
         
+        const effectivePrice = (customPrice !== null && customPrice !== undefined && Number(customPrice) > 0)
+            ? Number(customPrice)
+            : Number(product.price);
+
         const existing = cart.find(item => (item.cartItemId || item._id) === itemIdentifier);
         
         if (existing) {
-            saveCart(cart.map(item => (item.cartItemId || item._id) === itemIdentifier ? { ...item, quantity: Number(item.quantity || 0) + quantity } : item), cartKey);
+            saveCart(cart.map(item => (item.cartItemId || item._id) === itemIdentifier ? { ...item, price: effectivePrice, quantity: Number(item.quantity || 0) + quantity } : item), cartKey);
         } else {
-            saveCart([...cart, { ...product, cartItemId: itemIdentifier, selectedSize: size, selectedColour: colour, quantity }], cartKey);
+            saveCart([...cart, { ...product, price: effectivePrice, cartItemId: itemIdentifier, selectedSize: size, selectedColour: colour, quantity }], cartKey);
         }
         
         // Show native toast if available

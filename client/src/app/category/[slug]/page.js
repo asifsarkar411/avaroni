@@ -7,6 +7,7 @@ import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
 import { getProductUrl } from '@/utils/product';
+import { getProductColors } from '@/utils/color';
 
 function CategoryContent() {
     const params = useParams();
@@ -146,6 +147,29 @@ function CategoryContent() {
                                 />
                             </div>
                             <h3 onClick={() => openProduct(prod)} style={{ cursor: 'pointer' }}>{prod.name}</h3>
+                            {(() => {
+                                const colors = getProductColors(prod);
+                                if (colors.length === 0) return null;
+                                return (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', margin: '6px 0', flexWrap: 'wrap' }}>
+                                        {colors.slice(0, 6).map((c, idx) => (
+                                            <span
+                                                key={`${c.name}-${idx}`}
+                                                title={c.name}
+                                                style={{
+                                                    width: '15px',
+                                                    height: '15px',
+                                                    backgroundColor: c.hex,
+                                                    border: '1px solid rgba(0,0,0,0.22)',
+                                                    borderRadius: '2px',
+                                                    display: 'inline-block',
+                                                    flexShrink: 0
+                                                }}
+                                            />
+                                        ))}
+                                    </div>
+                                );
+                            })()}
                             <p className="price">
                                 {discountTag ? (
                                     <>

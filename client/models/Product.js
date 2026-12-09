@@ -11,6 +11,17 @@ const productSchema = new mongoose.Schema({
     subcategory: { type: String, default: "" },
     size: { type: String, default: "" },
     colour: { type: String, default: "" },
+    colorVariations: {
+        type: [
+            {
+                name: { type: String, required: true, trim: true },
+                hex: { type: String, required: true, trim: true },
+                price: { type: Number, default: 0 },
+                stock: { type: Number, default: 0 }
+            }
+        ],
+        default: []
+    },
     brand: { type: String, default: "" },
     weight: { type: String, default: "" },
     care: { type: String, default: "" },

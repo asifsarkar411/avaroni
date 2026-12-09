@@ -727,6 +727,7 @@ function switchTab(tabName) {
         let cleanTitle = "Dashboard Overview";
         if (tabName === 'orders') cleanTitle = "Customer Orders";
         if (tabName === 'manage-products') cleanTitle = "Manage Inventory";
+        if (tabName === 'manage-colors') cleanTitle = "Manage Colors";
         if (tabName === 'add-product') cleanTitle = "Add New Product";
         if (tabName === 'manage-categories') cleanTitle = "Manage Categories";
         if (tabName === 'manage-promocodes') cleanTitle = "Manage Promocodes";
@@ -763,7 +764,11 @@ function switchTab(tabName) {
     if (tabName === 'dashboard') { fetchDashboardStats(); fetchDashboardVisuals(); fetchManageProducts(); }
     if (tabName === 'orders') fetchOrders();
     if (tabName === 'manage-products') fetchManageProducts();
-    if (tabName === 'add-product') populateAddProductCategories();
+    if (tabName === 'manage-colors' && typeof loadAdminColors === 'function') loadAdminColors();
+    if (tabName === 'add-product') {
+        populateAddProductCategories();
+        if (typeof loadAdminColors === 'function') loadAdminColors();
+    }
     if (tabName === 'manage-categories') renderCategoriesTab();
     if (tabName === 'manage-promocodes') fetchPromoCodes();
     if (tabName === 'manage-vouchers') fetchVouchers();
@@ -901,7 +906,13 @@ async function fetchManageProducts() {
                     </td>
                     <td><span style="color:#64748b; font-size:13px; font-weight:500;">${escapeHTML(prod.category)}</span></td>
                     <td><span style="color:#64748b; font-size:13px;">${escapeHTML(prod.size || '-')}</span></td>
-                    <td><span style="color:#64748b; font-size:13px;">${escapeHTML(prod.colour || '-')}</span></td>
+                    <td>
+                        ${Array.isArray(prod.colorVariations) && prod.colorVariations.length > 0
+                            ? `<div style="display:flex; flex-wrap:wrap; gap:4px; align-items:center;">
+                                ${prod.colorVariations.map(cv => `<span title="${escapeHTML(cv.name)} (৳${cv.price}, Stock: ${cv.stock})" style="display:inline-block; width:16px; height:16px; background:${escapeHTML(cv.hex || '#000')}; border:1px solid #cbd5e1; border-radius:2px;"></span>`).join('')}
+                               </div>`
+                            : `<span style="color:#64748b; font-size:13px;">${escapeHTML(prod.colour || '-')}</span>`}
+                    </td>
                     <td><span style="color:#64748b; font-size:13px;">${escapeHTML(prod.brand || '-')}</span></td>
                     <td style="font-weight:700; color:#0f172a;">৳${prod.price}</td>
                     <td>
@@ -998,6 +1009,7 @@ async function handleAddProduct(e) {
         return;
     }
 
+    const colorVars = Array.isArray(window.selectedProductColorVariations) ? window.selectedProductColorVariations : [];
     const payload = {
         name: document.getElementById('prod-name').value,
         slug: document.getElementById('prod-slug') ? document.getElementById('prod-slug').value.trim() : '',
@@ -1006,7 +1018,8 @@ async function handleAddProduct(e) {
         category: document.getElementById('prod-category').value,
         subcategory: document.getElementById('prod-subcategory').value,
         size: document.getElementById('prod-size') ? document.getElementById('prod-size').value : '',
-        colour: document.getElementById('prod-colour') ? document.getElementById('prod-colour').value : '',
+        colour: colorVars.length > 0 ? colorVars.map(v => v.name).join(', ') : (document.getElementById('prod-colour') ? document.getElementById('prod-colour').value : ''),
+        colorVariations: colorVars,
         brand: document.getElementById('prod-brand') ? document.getElementById('prod-brand').value : '',
         description: addProdDescEditor ? addProdDescEditor.root.innerHTML : '',
         stock: document.getElementById('prod-stock').value,
@@ -1031,7 +1044,9 @@ async function handleAddProduct(e) {
             document.getElementById('add-product-form').reset();
             const slugInput = document.getElementById('prod-slug');
             if (slugInput) slugInput.dataset.manual = '';
-            ['prod-size', 'prod-colour'].forEach(id => {
+            window.selectedProductColorVariations = [];
+            if (typeof renderSelectedColorVariations === 'function') renderSelectedColorVariations();
+            ['prod-size'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el && el._tagsInput) el._tagsInput.syncFromOriginal();
             });
@@ -5158,3 +5173,256 @@ async function saveIntegrationSettings(type, event) {
         });
     });
 })();
+
+// ==========================================
+// 🎨 COLOR MANAGER & PRODUCT VARIATION BUILDER
+// ==========================================
+window.savedStoreColors = [];
+window.selectedProductColorVariations = [];
+
+function normalizeAdminHex(val) {
+    let clean = String(val || '').trim();
+    if (!clean) return '#000000';
+    if (!clean.startsWith('#')) clean = '#' + clean;
+    if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+        clean = '#' + clean[1] + clean[1] + clean[2] + clean[2] + clean[3] + clean[3];
+    }
+    return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toUpperCase() : '#000000';
+}
+
+async function loadAdminColors() {
+    try {
+        const res = await fetchWithAuth('/api/admin/colors');
+        if (!res) return;
+        const data = await res.json();
+        if (data.success && Array.isArray(data.colors)) {
+            window.savedStoreColors = data.colors;
+            renderManageColorsList();
+            renderProductColorPicker();
+        }
+    } catch (err) {
+        console.error('Error loading colors:', err);
+    }
+}
+
+function renderManageColorsList() {
+    const container = document.getElementById('manage-colors-list');
+    if (!container) return;
+    if (!window.savedStoreColors.length) {
+        container.innerHTML = '<p style="color:#64748b; grid-column:1/-1;">No colors saved yet. Add your first color above.</p>';
+        return;
+    }
+    container.innerHTML = window.savedStoreColors.map(c => `
+        <div style="display:flex; align-items:center; justify-content:space-between; padding:10px 12px; border:1px solid #e2e8f0; border-radius:8px; background:#fff;">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <span style="width:28px; height:28px; background:${escapeHTML(c.hex)}; border:1px solid #cbd5e1; border-radius:2px; display:inline-block; flex-shrink:0;"></span>
+                <div>
+                    <div style="font-weight:600; font-size:14px; color:#0f172a;">${escapeHTML(c.name)}</div>
+                    <div style="font-family:monospace; font-size:12px; color:#64748b;">${escapeHTML(c.hex)}</div>
+                </div>
+            </div>
+            <button type="button" onclick="deleteAdminColor('${c._id}')" class="btn-icon btn-icon-danger" title="Delete Color"><i class="fas fa-trash-alt"></i></button>
+        </div>
+    `).join('');
+}
+
+async function deleteAdminColor(id) {
+    if (!confirm('Delete this color from saved palette?')) return;
+    try {
+        const res = await fetchWithAuth(`/api/admin/colors/${id}`, { method: 'DELETE' });
+        if (!res) return;
+        const data = await res.json();
+        if (data.success) {
+            showToast('Color deleted!');
+            loadAdminColors();
+        } else {
+            showToast(data.message || 'Failed to delete color', 'error');
+        }
+    } catch (err) {
+        console.error('Delete color error:', err);
+    }
+}
+
+function renderProductColorPicker() {
+    const picker = document.getElementById('prod-saved-colors-picker');
+    if (!picker) return;
+    if (!window.savedStoreColors.length) {
+        picker.innerHTML = '<span style="font-size:12px; color:#64748b;">No saved colors yet. Use Custom Color below or add colors in Color Manage.</span>';
+        return;
+    }
+    picker.innerHTML = window.savedStoreColors.map(c => {
+        const isSelected = window.selectedProductColorVariations.some(v => v.name.toLowerCase() === c.name.toLowerCase());
+        return `
+            <button type="button"
+                onclick="toggleProductColorVariation('${escapeHTML(c.name).replace(/'/g, "\\'")}', '${escapeHTML(c.hex)}')"
+                style="display:inline-flex; align-items:center; gap:6px; padding:6px 10px; border-radius:6px; cursor:pointer; font-size:12px; font-weight:600; border:1px solid ${isSelected ? '#111' : '#cbd5e1'}; background:${isSelected ? '#111' : '#fff'}; color:${isSelected ? '#fff' : '#1e293b'};">
+                <span style="width:14px; height:14px; background:${escapeHTML(c.hex)}; border:1px solid rgba(0,0,0,0.2); border-radius:2px; display:inline-block;"></span>
+                <span>${escapeHTML(c.name)}</span>
+            </button>
+        `;
+    }).join('');
+}
+
+function toggleProductColorVariation(name, hex) {
+    const idx = window.selectedProductColorVariations.findIndex(v => v.name.toLowerCase() === name.toLowerCase());
+    if (idx >= 0) {
+        window.selectedProductColorVariations.splice(idx, 1);
+    } else {
+        const basePrice = Number(document.getElementById('prod-price')?.value) || 0;
+        const baseStock = parseInt(document.getElementById('prod-stock')?.value, 10) || 10;
+        window.selectedProductColorVariations.push({
+            name,
+            hex: normalizeAdminHex(hex),
+            price: basePrice,
+            stock: baseStock
+        });
+    }
+    renderProductColorPicker();
+    renderSelectedColorVariations();
+}
+
+function updateProductColorVariationField(index, field, value) {
+    if (!window.selectedProductColorVariations[index]) return;
+    if (field === 'price') {
+        window.selectedProductColorVariations[index].price = Math.max(0, Number(value) || 0);
+    } else if (field === 'stock') {
+        window.selectedProductColorVariations[index].stock = Math.max(0, parseInt(value, 10) || 0);
+    }
+    syncHiddenProductColourField();
+}
+
+function removeProductColorVariation(index) {
+    window.selectedProductColorVariations.splice(index, 1);
+    renderProductColorPicker();
+    renderSelectedColorVariations();
+}
+
+function syncHiddenProductColourField() {
+    const hidden = document.getElementById('prod-colour');
+    if (hidden) {
+        hidden.value = window.selectedProductColorVariations.map(v => v.name).join(', ');
+    }
+}
+
+function renderSelectedColorVariations() {
+    syncHiddenProductColourField();
+    const list = document.getElementById('prod-color-variations-list');
+    if (!list) return;
+    if (!window.selectedProductColorVariations.length) {
+        list.innerHTML = '<div style="font-size: 12px; color: #64748b;">No colors selected yet. Click a saved color or add a custom color above.</div>';
+        return;
+    }
+    list.innerHTML = window.selectedProductColorVariations.map((v, idx) => `
+        <div style="display:flex; flex-wrap:wrap; align-items:center; gap:10px; padding:8px 10px; background:#fff; border:1px solid #cbd5e1; border-radius:6px;">
+            <span style="width:22px; height:22px; background:${escapeHTML(v.hex)}; border:1px solid #94a3b8; border-radius:2px; display:inline-block; flex-shrink:0;"></span>
+            <div style="min-width:110px; flex:1;">
+                <div style="font-weight:600; font-size:13px; color:#0f172a;">${escapeHTML(v.name)}</div>
+                <div style="font-family:monospace; font-size:11px; color:#64748b;">${escapeHTML(v.hex)}</div>
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label style="font-size:11px; color:#475569; font-weight:600;">Price (৳)</label>
+                <input type="number" min="0" value="${v.price}" oninput="updateProductColorVariationField(${idx}, 'price', this.value)" style="width:90px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:13px;">
+            </div>
+            <div style="display:flex; align-items:center; gap:6px;">
+                <label style="font-size:11px; color:#475569; font-weight:600;">Stock</label>
+                <input type="number" min="0" value="${v.stock}" oninput="updateProductColorVariationField(${idx}, 'stock', this.value)" style="width:72px; padding:5px 8px; border:1px solid #cbd5e1; border-radius:4px; font-size:13px;">
+            </div>
+            <button type="button" onclick="removeProductColorVariation(${idx})" class="btn-icon btn-icon-danger" title="Remove"><i class="fas fa-times"></i></button>
+        </div>
+    `).join('');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    // Color Manage page picker <-> hex sync + submit
+    const colorPicker = document.getElementById('color-picker-input');
+    const colorHex = document.getElementById('color-hex-input');
+    const colorPreview = document.getElementById('color-preview-box');
+    const addColorForm = document.getElementById('add-color-form');
+
+    if (colorPicker && colorHex) {
+        colorPicker.addEventListener('input', function () {
+            const hex = colorPicker.value.toUpperCase();
+            colorHex.value = hex;
+            if (colorPreview) colorPreview.style.background = hex;
+        });
+        colorHex.addEventListener('input', function () {
+            if (/^#?[0-9a-fA-F]{6}$/.test(colorHex.value.trim())) {
+                const hex = normalizeAdminHex(colorHex.value);
+                colorPicker.value = hex;
+                if (colorPreview) colorPreview.style.background = hex;
+            }
+        });
+    }
+
+    if (addColorForm) {
+        addColorForm.addEventListener('submit', async function (e) {
+            e.preventDefault();
+            const name = document.getElementById('color-name-input').value.trim();
+            const hex = normalizeAdminHex(document.getElementById('color-hex-input').value);
+            if (!name) return;
+            const btn = document.getElementById('save-color-btn');
+            if (btn) { btn.disabled = true; btn.innerText = 'Saving...'; }
+            try {
+                const res = await fetchWithAuth('/api/admin/colors', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, hex })
+                });
+                const data = res ? await res.json() : null;
+                if (data && data.success) {
+                    showToast(data.message || 'Color saved!');
+                    addColorForm.reset();
+                    if (colorPicker) colorPicker.value = '#E60050';
+                    if (colorHex) colorHex.value = '#E60050';
+                    if (colorPreview) colorPreview.style.background = '#E60050';
+                    loadAdminColors();
+                } else {
+                    showToast((data && data.message) || 'Failed to save color', 'error');
+                }
+            } catch (err) {
+                console.error('Save color error:', err);
+                showToast('Error saving color', 'error');
+            } finally {
+                if (btn) { btn.disabled = false; btn.innerText = 'Save Color'; }
+            }
+        });
+    }
+
+    // Add Product inline custom color picker <-> hex sync + add button
+    const customPicker = document.getElementById('custom-color-picker');
+    const customHex = document.getElementById('custom-color-hex');
+    const customAddBtn = document.getElementById('add-custom-color-btn');
+
+    if (customPicker && customHex) {
+        customPicker.addEventListener('input', function () {
+            customHex.value = customPicker.value.toUpperCase();
+        });
+        customHex.addEventListener('input', function () {
+            if (/^#?[0-9a-fA-F]{6}$/.test(customHex.value.trim())) {
+                customPicker.value = normalizeAdminHex(customHex.value);
+            }
+        });
+    }
+
+    if (customAddBtn) {
+        customAddBtn.addEventListener('click', function () {
+            const nameInput = document.getElementById('custom-color-name');
+            const hexInput = document.getElementById('custom-color-hex');
+            const name = nameInput ? nameInput.value.trim() : '';
+            const hex = normalizeAdminHex(hexInput ? hexInput.value : '#111111');
+            if (!name) {
+                showToast('Please enter a color name first.', 'error');
+                return;
+            }
+            const exists = window.selectedProductColorVariations.some(v => v.name.toLowerCase() === name.toLowerCase());
+            if (!exists) {
+                const basePrice = Number(document.getElementById('prod-price')?.value) || 0;
+                const baseStock = parseInt(document.getElementById('prod-stock')?.value, 10) || 10;
+                window.selectedProductColorVariations.push({ name, hex, price: basePrice, stock: baseStock });
+            }
+            if (nameInput) nameInput.value = '';
+            renderProductColorPicker();
+            renderSelectedColorVariations();
+        });
+    }
+});

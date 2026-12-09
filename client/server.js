@@ -47,6 +47,7 @@ const Order = require('./models/Order');         // E-commerce Order Model
 const Product = require('./models/Product');     // E-commerce Product Model
 const BannerCard = require('./models/BannerCard'); // E-commerce Slider Model
 const Category = require('./models/Category');   // Dynamic Categories Model
+const Color = require('./models/Color');         // Dynamic Colors Model
 const PromoCode = require('./models/PromoCode'); // Promo Codes Model
 const ReturnRequest = require('./models/ReturnRequest'); // Return Requests Model
 const ContactMessage = require('./models/ContactMessage'); // Contact Messages Model
@@ -195,7 +196,39 @@ app.get('/:imageFile', (req, res, next) => {
 // ==========================================
 const apiCache = new Map();
 const API_CACHE_TTL_MS = 60 * 1000; // 60 seconds
-const PRODUCT_CARD_FIELDS = '_id name slug price category subcategory imageUrl isAvailable stockQuantity discountType discountValue isTopSelling isTrending isTopRated';
+const PRODUCT_CARD_FIELDS = '_id name slug price category subcategory imageUrl isAvailable stockQuantity discountType discountValue isTopSelling isTrending isTopRated colour colorVariations';
+
+function normalizeHexColor(hex) {
+    if (!hex) return '#000000';
+    let clean = String(hex).trim();
+    if (!clean.startsWith('#')) clean = '#' + clean;
+    if (/^#[0-9a-fA-F]{3}$/.test(clean)) {
+        clean = '#' + clean[1] + clean[1] + clean[2] + clean[2] + clean[3] + clean[3];
+    }
+    return /^#[0-9a-fA-F]{6}$/.test(clean) ? clean.toUpperCase() : '#000000';
+}
+
+function normalizeColorVariations(rawVariations, fallbackPrice = 0) {
+    if (!Array.isArray(rawVariations)) return [];
+    const seen = new Set();
+    const result = [];
+    for (const item of rawVariations) {
+        if (!item || !item.name || !String(item.name).trim()) continue;
+        const name = String(item.name).trim();
+        const key = name.toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const priceNum = Number(item.price);
+        const stockNum = parseInt(item.stock, 10);
+        result.push({
+            name,
+            hex: normalizeHexColor(item.hex),
+            price: (!Number.isNaN(priceNum) && priceNum >= 0) ? priceNum : (Number(fallbackPrice) || 0),
+            stock: (!Number.isNaN(stockNum) && stockNum >= 0) ? stockNum : 0
+        });
+    }
+    return result;
+}
 
 function slugifyProductText(text) {
     if (!text) return '';
@@ -1366,6 +1399,74 @@ app.get('/api/categories', async (req, res) => {
     }
 });
 
+// ==========================================
+// 🎨 COLOR MANAGEMENT ROUTES
+// ==========================================
+app.get('/api/colors', async (req, res) => {
+    try {
+        const cacheKey = 'colors';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        const colors = await Color.find().sort({ createdAt: 1 }).lean();
+        const payload = { success: true, colors };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
+    } catch (error) {
+        console.error("Get Colors Error:", error);
+        res.status(500).json({ success: false, message: "Failed to load colors" });
+    }
+});
+
+app.get('/api/admin/colors', verifyAdminToken, async (req, res) => {
+    try {
+        const colors = await Color.find().sort({ createdAt: 1 }).lean();
+        res.json({ success: true, colors });
+    } catch (error) {
+        console.error("Admin Get Colors Error:", error);
+        res.status(500).json({ success: false, message: "Failed to load colors" });
+    }
+});
+
+app.post('/api/admin/colors', verifyAdminToken, async (req, res) => {
+    try {
+        const name = req.body.name ? String(req.body.name).trim() : '';
+        const hex = normalizeHexColor(req.body.hex);
+        if (!name) {
+            return res.status(400).json({ success: false, message: "Color name is required." });
+        }
+
+        const existing = await Color.findOne({ name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i') });
+        if (existing) {
+            existing.hex = hex;
+            await existing.save();
+            return res.json({ success: true, color: existing, message: "Color updated!" });
+        }
+
+        const newColor = await Color.create({ name, hex });
+        res.status(201).json({ success: true, color: newColor, message: "Color saved!" });
+    } catch (error) {
+        console.error("Add Color Error:", error);
+        res.status(500).json({ success: false, message: "Failed to save color" });
+    }
+});
+
+app.delete('/api/admin/colors/:id', verifyAdminToken, async (req, res) => {
+    try {
+        if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+            return res.status(400).json({ success: false, message: "Invalid color ID" });
+        }
+        await Color.findByIdAndDelete(req.params.id);
+        res.json({ success: true, message: "Color deleted!" });
+    } catch (error) {
+        console.error("Delete Color Error:", error);
+        res.status(500).json({ success: false, message: "Failed to delete color" });
+    }
+});
+
 // Admin Get Categories Alias
 app.get('/api/admin/categories', async (req, res) => {
     try {
@@ -2168,11 +2269,23 @@ app.post(['/api/orders', '/api/checkout'], async (req, res) => {
             }
 
             const requestedQty = Math.max(1, parseInt(item.quantity) || 1);
-            if (dbProduct.stockQuantity < requestedQty) {
+            let matchedColorVar = null;
+            if (item.selectedColour && Array.isArray(dbProduct.colorVariations) && dbProduct.colorVariations.length > 0) {
+                const targetColor = String(item.selectedColour).trim().toLowerCase();
+                matchedColorVar = dbProduct.colorVariations.find(cv => cv.name && cv.name.trim().toLowerCase() === targetColor) || null;
+            }
+
+            if (matchedColorVar) {
+                if (Number(matchedColorVar.stock || 0) < requestedQty) {
+                    return res.status(400).json({ success: false, message: `Insufficient stock for "${dbProduct.name}" (${matchedColorVar.name}). Only ${matchedColorVar.stock} remaining.` });
+                }
+            } else if (dbProduct.stockQuantity < requestedQty) {
                 return res.status(400).json({ success: false, message: `Insufficient stock for "${dbProduct.name}". Only ${dbProduct.stockQuantity} remaining.` });
             }
 
-            const dbPrice = Number(dbProduct.price) || 0;
+            const dbPrice = (matchedColorVar && Number(matchedColorVar.price) > 0)
+                ? Number(matchedColorVar.price)
+                : (Number(dbProduct.price) || 0);
             const itemTotal = dbPrice * requestedQty;
             serverSubtotal += itemTotal;
 
@@ -2182,10 +2295,12 @@ app.post(['/api/orders', '/api/checkout'], async (req, res) => {
                 buyingPrice: Number(dbProduct.buyingPrice) || 0,
                 price: dbPrice,
                 quantity: requestedQty,
+                selectedColour: matchedColorVar ? matchedColorVar.name : (item.selectedColour || ''),
+                selectedSize: item.selectedSize || '',
                 image: formatImageUrl(dbProduct.imageUrl)
             });
 
-            productsToUpdate.push({ dbProduct, requestedQty });
+            productsToUpdate.push({ dbProduct, requestedQty, matchedColorName: matchedColorVar ? matchedColorVar.name : null });
         }
 
         // 2. Validate & Recalculate Promo Code / Voucher Discount on Server
@@ -2256,8 +2371,14 @@ app.post(['/api/orders', '/api/checkout'], async (req, res) => {
         await newOrder.save(); 
 
         // 7. Deduct Verified Product Inventory Stock
-        for (let { dbProduct, requestedQty } of productsToUpdate) {
-            dbProduct.stockQuantity -= requestedQty;
+        for (let { dbProduct, requestedQty, matchedColorName } of productsToUpdate) {
+            if (matchedColorName && Array.isArray(dbProduct.colorVariations)) {
+                const cv = dbProduct.colorVariations.find(v => v.name && v.name.trim().toLowerCase() === matchedColorName.toLowerCase());
+                if (cv) {
+                    cv.stock = Math.max(0, Number(cv.stock || 0) - requestedQty);
+                }
+            }
+            dbProduct.stockQuantity = Math.max(0, Number(dbProduct.stockQuantity || 0) - requestedQty);
             if (dbProduct.stockQuantity <= 0) dbProduct.isAvailable = false; 
             await dbProduct.save();
         }
@@ -2792,22 +2913,40 @@ app.post('/api/admin/products', verifyAdminToken, async (req, res) => {
 
         const slugInput = bodyData.slug && String(bodyData.slug).trim() ? bodyData.slug : bodyData.name;
         const uniqueSlug = await generateUniqueProductSlug(slugInput);
+        const basePrice = Number(bodyData.price);
+        let parsedVariations = [];
+        if (bodyData.colorVariations) {
+            try {
+                const rawVars = typeof bodyData.colorVariations === 'string' ? JSON.parse(bodyData.colorVariations) : bodyData.colorVariations;
+                parsedVariations = normalizeColorVariations(rawVars, basePrice);
+            } catch (e) {
+                parsedVariations = [];
+            }
+        }
+        const computedColour = parsedVariations.length > 0
+            ? parsedVariations.map(v => v.name).join(', ')
+            : (bodyData.colour || "");
+        const variationStockSum = parsedVariations.reduce((sum, v) => sum + Number(v.stock || 0), 0);
+        const computedStock = parsedVariations.length > 0
+            ? variationStockSum
+            : (Number(bodyData.stock) || 1);
 
         const productData = {
             name: bodyData.name, 
             slug: uniqueSlug,
             buyingPrice: Number(bodyData.buyingPrice) || 0,
-            price: Number(bodyData.price), 
+            price: basePrice, 
             category: bodyData.category,
             subcategory: bodyData.subcategory || "",
             size: bodyData.size || "",
-            colour: bodyData.colour || "",
+            colour: computedColour,
+            colorVariations: parsedVariations,
             brand: bodyData.brand || "",
             weight: bodyData.weight || "",
             care: bodyData.care || "",
             additionalInfo: bodyData.additionalInfo || "",
             description: bodyData.description || "",
-            stockQuantity: Number(bodyData.stock) || 1, 
+            stockQuantity: computedStock, 
             discountType: bodyData.discountType || 'none',
             discountValue: Number(bodyData.discountValue) || 0,
             imageUrl: imageUrl,
@@ -2844,7 +2983,7 @@ app.delete('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
 // Edit / Update Product (Admin)
 app.put('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
     try {
-        const { name, slug, buyingPrice, price, category, subcategory, size, colour, brand, weight, care, additionalInfo, description, stock, discountType, discountValue, image, isTopSelling, isTrending, isTopRated } = req.body;
+        const { name, slug, buyingPrice, price, category, subcategory, size, colour, colorVariations, brand, weight, care, additionalInfo, description, stock, discountType, discountValue, image, isTopSelling, isTrending, isTopRated } = req.body;
         
         const product = await Product.findById(req.params.id);
         if (!product) {
@@ -2864,6 +3003,17 @@ app.put('/api/admin/products/:id', verifyAdminToken, async (req, res) => {
         if (subcategory !== undefined) product.subcategory = subcategory;
         if (size !== undefined) product.size = size.trim();
         if (colour !== undefined) product.colour = colour.trim();
+        if (colorVariations !== undefined) {
+            const parsedVars = normalizeColorVariations(
+                typeof colorVariations === 'string' ? JSON.parse(colorVariations) : colorVariations,
+                product.price
+            );
+            product.colorVariations = parsedVars;
+            if (parsedVars.length > 0) {
+                product.colour = parsedVars.map(v => v.name).join(', ');
+                product.stockQuantity = parsedVars.reduce((sum, v) => sum + Number(v.stock || 0), 0);
+            }
+        }
         if (brand !== undefined) product.brand = brand.trim();
         if (weight !== undefined) product.weight = weight.trim();
         if (care !== undefined) product.care = care.trim();

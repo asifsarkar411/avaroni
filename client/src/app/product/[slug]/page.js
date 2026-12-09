@@ -7,6 +7,7 @@ import { useWishlist } from '@/context/WishlistContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
 import { getProductUrl } from '@/utils/product';
+import { getProductColors } from '@/utils/color';
 
 export default function ProductDetailPage() {
     const params = useParams();
@@ -43,7 +44,8 @@ export default function ProductDetailPage() {
                 if (!cancelled && data.success && data.product) {
                     setProduct(data.product);
                     setSelectedSize('');
-                    setSelectedColour('');
+                    const parsedColors = getProductColors(data.product);
+                    setSelectedColour(parsedColors.length > 0 ? parsedColors[0].name : '');
                     setQuantity(1);
                     setActiveTab('DESCRIPTION');
 
@@ -73,12 +75,18 @@ export default function ProductDetailPage() {
 
     const handleAddToCart = () => {
         if (!product) return;
-        addToCart(product, quantity, selectedSize, selectedColour);
+        const colors = getProductColors(product);
+        const activeColor = colors.find(c => c.name === selectedColour) || null;
+        const activePrice = (activeColor && activeColor.price > 0) ? activeColor.price : product.price;
+        addToCart(product, quantity, selectedSize, selectedColour, activePrice);
     };
 
     const handleBuyNow = () => {
         if (!product) return;
-        addToCart(product, quantity, selectedSize, selectedColour);
+        const colors = getProductColors(product);
+        const activeColor = colors.find(c => c.name === selectedColour) || null;
+        const activePrice = (activeColor && activeColor.price > 0) ? activeColor.price : product.price;
+        addToCart(product, quantity, selectedSize, selectedColour, activePrice);
         router.push('/checkout');
     };
 
@@ -147,8 +155,16 @@ export default function ProductDetailPage() {
         );
     }
 
+    const productColors = getProductColors(product);
+    const activeColorVar = productColors.find(c => c.name === selectedColour) || null;
+    const activeBasePrice = (activeColorVar && activeColorVar.price > 0) ? activeColorVar.price : product.price;
+    const activeStock = (Array.isArray(product.colorVariations) && product.colorVariations.length > 0 && activeColorVar)
+        ? activeColorVar.stock
+        : product.stockQuantity;
+    const isOutOfStock = product.isAvailable === false || activeStock <= 0;
+
     const discountTag = formatDiscountTag(product.discountType, product.discountValue);
-    const finalPrice = calculateDiscountedPrice(product.price, product.discountType, product.discountValue);
+    const finalPrice = calculateDiscountedPrice(activeBasePrice, product.discountType, product.discountValue);
 
     return (
         <div style={{ maxWidth: '1200px', margin: '24px auto 60px', padding: '0 20px', minHeight: '65vh' }}>
@@ -197,8 +213,8 @@ export default function ProductDetailPage() {
                         <div className="modal-meta-row" style={{ display: 'flex', gap: '15px', fontSize: '13px', color: '#555', marginBottom: '10px', flexWrap: 'wrap' }}>
                             <div>
                                 <strong>Availability:</strong>{' '}
-                                <span style={{ background: product.isAvailable === false ? '#fee2e2' : '#d1fae5', color: product.isAvailable === false ? '#991b1b' : '#065f46', padding: '2px 8px', borderRadius: '4px', fontWeight: '600' }}>
-                                    {product.isAvailable === false ? 'Out of Stock' : 'In Stock'}
+                                <span style={{ background: isOutOfStock ? '#fee2e2' : '#d1fae5', color: isOutOfStock ? '#991b1b' : '#065f46', padding: '2px 8px', borderRadius: '4px', fontWeight: '600' }}>
+                                    {isOutOfStock ? 'Out of Stock' : `In Stock${activeStock > 0 ? ` (${activeStock})` : ''}`}
                                 </span>
                             </div>
                             <div><strong>SKU:</strong> {product._id.substring(0, 6).toUpperCase()}</div>
@@ -216,14 +232,14 @@ export default function ProductDetailPage() {
                                 <>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                                         <span style={{ fontSize: '28px', fontWeight: 'bold', color: '#111' }}>৳ {finalPrice}</span>
-                                        <span style={{ textDecoration: 'line-through', color: '#999', fontSize: '16px' }}>৳ {product.price}</span>
+                                        <span style={{ textDecoration: 'line-through', color: '#999', fontSize: '16px' }}>৳ {activeBasePrice}</span>
                                     </div>
                                     <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#333', marginTop: '5px' }}>
-                                        YOU SAVE ৳ {product.price - finalPrice} ({discountTag.replace('-', '')} OFF)
+                                        YOU SAVE ৳ {activeBasePrice - finalPrice} ({discountTag.replace('-', '')} OFF)
                                     </div>
                                 </>
                             ) : (
-                                <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#111' }}>৳ {product.price}</div>
+                                <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#111' }}>৳ {activeBasePrice}</div>
                             )}
                         </div>
 
@@ -245,20 +261,49 @@ export default function ProductDetailPage() {
                             </div>
                         )}
 
-                        {product.colour && (
+                        {productColors.length > 0 && (
                             <div style={{ marginBottom: '20px' }}>
-                                <div style={{ fontSize: '13px', fontWeight: 'bold', marginBottom: '10px' }}>SELECT COLOUR:</div>
-                                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-                                    {product.colour.split(',').map(c => c.trim()).map(col => col && (
-                                        <button
-                                            key={col}
-                                            type="button"
-                                            className={`size-selector-btn ${selectedColour === col ? 'active' : ''}`}
-                                            onClick={() => setSelectedColour(col)}
-                                        >
-                                            {col}
-                                        </button>
-                                    ))}
+                                <div style={{ fontSize: '13px', fontWeight: 'bold', marginBottom: '10px' }}>
+                                    SELECT COLOUR:{selectedColour ? <span style={{ fontWeight: '600', color: '#444', marginLeft: '6px' }}>{selectedColour}</span> : null}
+                                </div>
+                                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+                                    {productColors.map((col, idx) => {
+                                        const isSelected = selectedColour === col.name;
+                                        return (
+                                            <button
+                                                key={`${col.name}-${idx}`}
+                                                type="button"
+                                                title={`${col.name}${col.price > 0 ? ` — ৳${col.price}` : ''}`}
+                                                onClick={() => setSelectedColour(col.name)}
+                                                style={{
+                                                    display: 'inline-flex',
+                                                    alignItems: 'center',
+                                                    gap: '8px',
+                                                    padding: '5px 10px 5px 5px',
+                                                    border: isSelected ? '2px solid #111' : '1px solid #d1d5db',
+                                                    borderRadius: '4px',
+                                                    background: isSelected ? '#f8fafc' : '#fff',
+                                                    cursor: 'pointer',
+                                                    fontSize: '12px',
+                                                    fontWeight: isSelected ? '700' : '500',
+                                                    color: '#111'
+                                                }}
+                                            >
+                                                <span
+                                                    style={{
+                                                        width: '24px',
+                                                        height: '24px',
+                                                        backgroundColor: col.hex,
+                                                        border: '1px solid rgba(0,0,0,0.2)',
+                                                        borderRadius: '2px',
+                                                        display: 'inline-block',
+                                                        flexShrink: 0
+                                                    }}
+                                                />
+                                                <span>{col.name}</span>
+                                            </button>
+                                        );
+                                    })}
                                 </div>
                             </div>
                         )}

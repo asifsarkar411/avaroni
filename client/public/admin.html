@@ -1533,6 +1533,7 @@
                     <div class="accordion-body">
                         <button class="sub-tab-btn" onclick="switchTab('manage-products')">Product Manage</button>
                         <button class="sub-tab-btn" onclick="switchTab('add-product')">Add Product</button>
+                        <button class="sub-tab-btn" onclick="switchTab('manage-colors')">Color Manage</button>
                         <button class="sub-tab-btn" onclick="switchTab('manage-categories')">Category Manage</button>
                         <button class="sub-tab-btn" onclick="switchTab('manage-categories')">Subcategory &amp; Child</button>
                         <button class="sub-tab-btn" onclick="switchTab('manage-reviews')">Product Reviews</button>
@@ -2097,8 +2098,12 @@
                 <!-- 3. MANAGE PRODUCTS INVENTORY TAB -->
                 <div id="manage-products-tab" class="tab-content">
                     <div class="panel-box" data-aos="fade-up">
-                        <div class="panel-header">
+                        <div class="panel-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
                             <h2>Manage Products Inventory</h2>
+                            <div style="display:flex; gap:10px;">
+                                <button type="button" class="btn" onclick="switchTab('manage-colors')" style="background:#0f172a; padding:8px 14px; font-size:13px;"><i class="fas fa-palette"></i> Manage Colors</button>
+                                <button type="button" class="btn" onclick="switchTab('add-product')" style="padding:8px 14px; font-size:13px;"><i class="fas fa-plus"></i> Add Product</button>
+                            </div>
                         </div>
                         <div class="table-responsive">
                             <table>
@@ -2119,6 +2124,42 @@
                                 <tbody id="manage-table-body">
                                 </tbody>
                             </table>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 3B. MANAGE COLORS TAB -->
+                <div id="manage-colors-tab" class="tab-content">
+                    <div class="panel-box" data-aos="fade-up" style="max-width: 780px; margin: 0 auto 24px;">
+                        <div class="panel-header">
+                            <h2><i class="fas fa-palette" style="color: var(--primary);"></i> Store Color Palette Manager</h2>
+                        </div>
+                        <form id="add-color-form" style="display:flex; flex-wrap:wrap; gap:14px; align-items:flex-end;">
+                            <div style="flex:2; min-width:180px;">
+                                <label for="color-name-input" style="display:block; font-weight:600; margin-bottom:6px;">Color Name</label>
+                                <input type="text" id="color-name-input" placeholder="e.g. Crimson Red, Navy Blue" required style="width:100%; padding:10px; border:1px solid #d1d5db; border-radius:6px;">
+                            </div>
+                            <div style="min-width:90px;">
+                                <label for="color-picker-input" style="display:block; font-weight:600; margin-bottom:6px;">Pick Color</label>
+                                <input type="color" id="color-picker-input" value="#E60050" style="width:64px; height:42px; padding:2px; border:1px solid #d1d5db; border-radius:6px; cursor:pointer; background:#fff;">
+                            </div>
+                            <div style="flex:1; min-width:130px;">
+                                <label for="color-hex-input" style="display:block; font-weight:600; margin-bottom:6px;">Hex Code</label>
+                                <input type="text" id="color-hex-input" value="#E60050" placeholder="#E60050" maxlength="7" required style="width:100%; padding:10px; border:1px solid #d1d5db; border-radius:6px; font-family:monospace; text-transform:uppercase;">
+                            </div>
+                            <div style="display:flex; align-items:center; gap:10px;">
+                                <div id="color-preview-box" title="Live Color Preview" style="width:42px; height:42px; background:#E60050; border:1px solid #cbd5e1; border-radius:4px;"></div>
+                                <button type="submit" class="btn" id="save-color-btn" style="height:42px; padding:0 18px;">Save Color</button>
+                            </div>
+                        </form>
+                    </div>
+
+                    <div class="panel-box" data-aos="fade-up" style="max-width: 780px; margin: auto;">
+                        <div class="panel-header">
+                            <h2>Saved Colors</h2>
+                        </div>
+                        <div id="manage-colors-list" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:12px;">
+                            <p style="color:#666;">Loading saved colors...</p>
                         </div>
                     </div>
                 </div>
@@ -2172,8 +2213,28 @@
                                 <input type="text" id="prod-size" class="tags-input" placeholder="Type a size and press Enter">
                             </div>
                             <div class="form-group">
-                                <label for="prod-colour">Colour</label>
-                                <input type="text" id="prod-colour" class="tags-input" placeholder="Type a colour and press Enter">
+                                <label>Colours &amp; Variations (Price &amp; Stock per Color)</label>
+                                <input type="hidden" id="prod-colour" value="">
+
+                                <div style="border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; background: #f8fafc;">
+                                    <div style="font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 8px; text-transform: uppercase;">1. Choose from Saved Colors</div>
+                                    <div id="prod-saved-colors-picker" style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+                                        <span style="font-size:12px; color:#64748b;">Loading colors...</span>
+                                    </div>
+
+                                    <div style="font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 8px; text-transform: uppercase;">2. Or Add Custom Color (Hex Code / Picker)</div>
+                                    <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px;">
+                                        <input type="text" id="custom-color-name" placeholder="Color Name (e.g. Royal Gold)" style="flex: 2; min-width: 140px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px;">
+                                        <input type="color" id="custom-color-picker" value="#111111" title="Pick Color" style="width: 42px; height: 38px; padding: 2px; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer; background: #fff;">
+                                        <input type="text" id="custom-color-hex" value="#111111" placeholder="#111111" maxlength="7" style="width: 96px; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-family: monospace; text-transform: uppercase;">
+                                        <button type="button" id="add-custom-color-btn" class="btn" style="padding: 8px 14px; font-size: 13px; background: #0f172a;">+ Add Color</button>
+                                    </div>
+
+                                    <div style="font-size: 12px; font-weight: 700; color: #475569; margin-bottom: 8px; text-transform: uppercase;">3. Selected Color Variations (Price &amp; Stock)</div>
+                                    <div id="prod-color-variations-list" style="display: flex; flex-direction: column; gap: 8px;">
+                                        <div style="font-size: 12px; color: #64748b;">No colors selected yet. Click a saved color or add a custom color above.</div>
+                                    </div>
+                                </div>
                             </div>
                             <div class="form-group">
                                 <label for="prod-brand">Brand / Supplier</label>
