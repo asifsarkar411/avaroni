@@ -39,7 +39,7 @@ export default function ProductDetailPage() {
         async function fetchProduct() {
             setLoading(true);
             try {
-                const res = await fetch(`/api/products/${encodeURIComponent(slug)}`);
+                const res = await fetch(`/api/products/${encodeURIComponent(slug)}`, { cache: 'no-store' });
                 const data = await res.json();
                 if (!cancelled && data.success && data.product) {
                     setProduct(data.product);

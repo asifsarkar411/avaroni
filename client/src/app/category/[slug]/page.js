@@ -56,7 +56,7 @@ function CategoryContent() {
                 }
 
                 // Fetch products for this category
-                const res = await fetch(`/api/products?category=${encodeURIComponent(actualCategoryQuery)}`);
+                const res = await fetch(`/api/products?category=${encodeURIComponent(actualCategoryQuery)}`, { cache: 'no-store' });
                 const data = await res.json();
                 if (data.success && Array.isArray(data.products)) {
                     setMasterProducts(data.products);
@@ -127,7 +127,10 @@ function CategoryContent() {
             ) : products.length > 0 ? (
                 <div className="product-grid" id="product-list" style={{ marginTop: '30px' }}>
                     {products.map(prod => {
-                        const finalPrice = calculateDiscountedPrice(prod.price, prod.discountType, prod.discountValue);
+                        const displayPrice = (Number(prod.price) > 0)
+                            ? Number(prod.price)
+                            : (Array.isArray(prod.colorVariations) && prod.colorVariations[0]?.price > 0 ? Number(prod.colorVariations[0].price) : 0);
+                        const finalPrice = calculateDiscountedPrice(displayPrice, prod.discountType, prod.discountValue);
                         const discountTag = formatDiscountTag(prod.discountType, prod.discountValue);
                         return (
                         <div key={prod._id} className="product-card" data-aos="fade-up">
@@ -173,11 +176,11 @@ function CategoryContent() {
                             <p className="price">
                                 {discountTag ? (
                                     <>
-                                        <span style={{textDecoration: 'line-through', color: '#999', marginRight: '8px', fontSize: '14px'}}>BDT {prod.price}</span>
+                                        <span style={{textDecoration: 'line-through', color: '#999', marginRight: '8px', fontSize: '14px'}}>BDT {displayPrice}</span>
                                         <span style={{color: '#e60050'}}>BDT {finalPrice}</span>
                                     </>
                                 ) : (
-                                    `BDT ${prod.price}`
+                                    `BDT ${displayPrice}`
                                 )}
                             </p>
                             <button className="btn add-to-cart-btn" onClick={() => addToCart(prod)} style={{ width: '100%' }}>Add to Cart</button>

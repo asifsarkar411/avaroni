@@ -12,9 +12,6 @@ const StoreDataContext = createContext({
     loading: true,
 });
 
-const CACHE_KEY = 'avaroni_home_data_v1';
-const CACHE_TTL_MS = 2 * 60 * 1000; // 2 minutes stale-while-revalidate
-
 export function StoreDataProvider({ children }) {
     const [data, setData] = useState({
         categories: [],
@@ -30,24 +27,11 @@ export function StoreDataProvider({ children }) {
     useEffect(() => {
         let isMounted = true;
 
-        // 1. Hydrate immediately from sessionStorage if available for instant paint
-        try {
-            const cachedRaw = sessionStorage.getItem(CACHE_KEY);
-            if (cachedRaw) {
-                const cached = JSON.parse(cachedRaw);
-                if (cached && cached.payload && Date.now() - cached.ts < CACHE_TTL_MS) {
-                    setData(cached.payload);
-                    setLoading(false);
-                }
-            }
-        } catch (e) {
-            // Ignore storage errors
-        }
-
-        // 2. Fetch fresh bootstrap payload once in a single request
+        // Fetch live bootstrap payload once with no-store so prices & stock always match admin
         async function fetchHomeData() {
             try {
                 const res = await fetch('/api/home-data', {
+                    cache: 'no-store',
                     headers: { 'ngrok-skip-browser-warning': 'true' }
                 });
                 if (!res.ok) throw new Error(`API returned ${res.status}`);
@@ -63,11 +47,6 @@ export function StoreDataProvider({ children }) {
                         latestProducts: Array.isArray(json.latestProducts) ? json.latestProducts : [],
                     };
                     setData(payload);
-                    try {
-                        sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), payload }));
-                    } catch (e) {
-                        // Ignore quota errors
-                    }
                 }
             } catch (err) {
                 console.error('Error fetching store bootstrap data:', err);

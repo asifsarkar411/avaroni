@@ -59,7 +59,7 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
       setLoading(true);
       try {
         const url = activeSection ? `/api/products?section=${activeSection}&limit=10` : '/api/products?limit=10';
-        const res = await fetch(url, { headers: { 'ngrok-skip-browser-warning': 'true' } });
+        const res = await fetch(url, { cache: 'no-store', headers: { 'ngrok-skip-browser-warning': 'true' } });
         const data = await res.json();
         if (!cancelled && data.success) {
           const sliced = data.products.slice(0, 10);
@@ -116,7 +116,10 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
       ) : (
         <div className="product-grid">
           {products.map(prod => {
-            const finalPrice = calculateDiscountedPrice(prod.price, prod.discountType, prod.discountValue);
+            const displayPrice = (Number(prod.price) > 0)
+              ? Number(prod.price)
+              : (Array.isArray(prod.colorVariations) && prod.colorVariations[0]?.price > 0 ? Number(prod.colorVariations[0].price) : 0);
+            const finalPrice = calculateDiscountedPrice(displayPrice, prod.discountType, prod.discountValue);
             const discountTag = formatDiscountTag(prod.discountType, prod.discountValue);
             return (
               <div key={prod._id} className="product-card" data-aos="fade-up">
@@ -179,10 +182,10 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
                     {discountTag ? (
                       <>
                         <span>৳ {finalPrice}</span>
-                        <span className="old-price">৳ {prod.price}</span>
+                        <span className="old-price">৳ {displayPrice}</span>
                       </>
                     ) : (
-                      <span>৳ {prod.price}</span>
+                      <span>৳ {displayPrice}</span>
                     )}
                   </p>
                 </div>

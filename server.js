@@ -2102,15 +2102,9 @@ app.post('/api/admin/blogs/seed-preset', verifyAdminToken, async (req, res) => {
 });
 
 // Combined Bootstrap Endpoint for Instant Initial Page Load
+// Note: Products/stock are always queried live so admin price & stock updates reflect immediately
 app.get('/api/home-data', async (req, res) => {
     try {
-        const cacheKey = 'home-data';
-        const cached = getCachedData(cacheKey);
-        if (cached) {
-            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-            return res.json(cached);
-        }
-
         const [categoriesRaw, settingsRaw, banners, flashSale, reviews, topSelling, latestProducts] = await Promise.all([
             Category.find().sort({ createdAt: 1 }).lean(),
             Settings.find({}, 'key value').lean(),
@@ -2130,7 +2124,8 @@ app.get('/api/home-data', async (req, res) => {
         const settings = {};
         settingsRaw.forEach(s => { settings[s.key] = s.value; });
 
-        const payload = {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.json({
             success: true,
             categories,
             settings,
@@ -2139,10 +2134,7 @@ app.get('/api/home-data', async (req, res) => {
             reviews,
             topSelling,
             latestProducts
-        };
-        setCachedData(cacheKey, payload);
-        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-        res.json(payload);
+        });
     } catch (error) {
         console.error("Get Home Data Error:", error);
         res.status(500).json({ success: false, message: "Failed to load store data" });
@@ -2152,13 +2144,6 @@ app.get('/api/home-data', async (req, res) => {
 // Get Products (supports ?category=, ?search=, ?section=, ?limit=, no params = all products)
 app.get('/api/products', async (req, res) => {
     try {
-        const cacheKey = `products:${req.originalUrl}`;
-        const cached = getCachedData(cacheKey);
-        if (cached) {
-            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-            return res.json(cached);
-        }
-
         let filter = { isAvailable: { $ne: false } }; 
         if (req.query.category && req.query.category.toLowerCase() !== 'all') {
             filter.category = { $regex: new RegExp(`^${req.query.category}$`, 'i') };
@@ -2181,10 +2166,8 @@ app.get('/api/products', async (req, res) => {
         }
 
         const products = await query.lean();
-        const payload = { success: true, products };
-        setCachedData(cacheKey, payload);
-        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
-        res.json(payload);
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.json({ success: true, products });
     } catch (error) { 
         console.error("Get Products Error:", error);
         res.status(500).json({ success: false }); 
@@ -2214,8 +2197,9 @@ app.get('/api/products/:id', async (req, res) => {
                 { subcategory: product.subcategory && product.subcategory.trim() ? product.subcategory : '__none__' }
             ]
         };
-        const relatedProducts = await Product.find(relatedFilter).limit(8).sort({ _id: -1 });
+        const relatedProducts = await Product.find(relatedFilter, PRODUCT_CARD_FIELDS).limit(8).sort({ _id: -1 }).lean();
         
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.json({ success: true, product, relatedProducts });
     } catch (error) { 
         console.error("Get Product By ID Error:", error);
@@ -2927,9 +2911,10 @@ app.post('/api/admin/products', verifyAdminToken, async (req, res) => {
             ? parsedVariations.map(v => v.name).join(', ')
             : (bodyData.colour || "");
         const variationStockSum = parsedVariations.reduce((sum, v) => sum + Number(v.stock || 0), 0);
+        const rawStockNum = Number(bodyData.stock);
         const computedStock = parsedVariations.length > 0
             ? variationStockSum
-            : (Number(bodyData.stock) || 1);
+            : (!Number.isNaN(rawStockNum) && bodyData.stock !== '' && bodyData.stock !== undefined ? Math.max(0, rawStockNum) : 0);
 
         const productData = {
             name: bodyData.name, 
