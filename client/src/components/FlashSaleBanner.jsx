@@ -1,24 +1,11 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function FlashSaleBanner() {
-    const [flashSale, setFlashSale] = useState(null);
+    const { flashSale: rawFlashSale } = useStoreData();
+    const flashSale = rawFlashSale && rawFlashSale.isActive ? rawFlashSale : null;
     const [timeLeft, setTimeLeft] = useState({ d: 0, h: 0, m: 0, s: 0 });
-
-    useEffect(() => {
-        async function fetchFlashSale() {
-            try {
-                const res = await fetch('/api/flash-sale');
-                const data = await res.json();
-                if (data.success && data.flashSale && data.flashSale.isActive) {
-                    setFlashSale(data.flashSale);
-                }
-            } catch (err) {
-                console.error("Error fetching flash sale", err);
-            }
-        }
-        fetchFlashSale();
-    }, []);
 
     useEffect(() => {
         if (!flashSale || !flashSale.endTime) return;

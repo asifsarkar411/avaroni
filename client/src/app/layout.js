@@ -1,9 +1,32 @@
 import "./globals.css";
+import { Outfit, Plus_Jakarta_Sans, Hind_Siliguri } from "next/font/google";
 import ClientLayout from "@/components/ClientLayout";
 import Footer from "@/components/Footer";
 import { AuthProvider } from "@/context/AuthContext";
 import { CartProvider } from "@/context/CartContext";
 import { WishlistProvider } from "@/context/WishlistContext";
+import { StoreDataProvider } from "@/context/StoreDataContext";
+
+const outfit = Outfit({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600", "700", "800"],
+  display: "swap",
+  variable: "--font-outfit",
+});
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
+  variable: "--font-plus-jakarta",
+});
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  weight: ["400", "500", "600", "700"],
+  display: "swap",
+  variable: "--font-hind-siliguri",
+});
 
 export const metadata = {
   title: "AVARONI",
@@ -12,21 +35,22 @@ export const metadata = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${outfit.variable} ${plusJakartaSans.variable} ${hindSiliguri.variable}`}>
       <head>
+        <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossOrigin="anonymous" />
         <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" />
-        <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" />
-        <link href="https://cdnjs.cloudflare.com/ajax/libs/aos/2.3.4/aos.css" rel="stylesheet" />
         <script src="/analytics.js" defer></script>
       </head>
-      <body>
+      <body className={outfit.className}>
         <AuthProvider>
           <WishlistProvider>
             <CartProvider>
-              <ClientLayout>
+              <StoreDataProvider>
+                <ClientLayout>
                   {children}
-              </ClientLayout>
-              <Footer />
+                </ClientLayout>
+                <Footer />
+              </StoreDataProvider>
             </CartProvider>
           </WishlistProvider>
         </AuthProvider>

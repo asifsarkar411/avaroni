@@ -5,11 +5,9 @@ import HeroSlider from '@/components/HeroSlider';
 import FlashSaleBanner from '@/components/FlashSaleBanner';
 import ReviewsSlider from '@/components/ReviewsSlider';
 import TabbedProductSection from '@/components/TabbedProductSection';
-import { useCart } from '@/context/CartContext';
-import { useWishlist } from '@/context/WishlistContext';
+import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { getCategoryUrl } from '@/utils/category';
-import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
 
 const FEATURED_TABS = [
     { label: "Top Selling", sectionFilter: "topSelling" },
@@ -23,11 +21,7 @@ const PRODUCT_TABS = [
 ];
 
 export default function Home() {
-  const { addToCart } = useCart();
-  const { toggleWishlist, isInWishlist } = useWishlist();
-  const [categories, setCategories] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [errorMsg, setErrorMsg] = useState(null);
+  const { categories, loading } = useStoreData();
   const [subtitleIndex, setSubtitleIndex] = useState(0);
   const [fadeKey, setFadeKey] = useState(0);
 
@@ -36,24 +30,6 @@ export default function Home() {
     "Upgrade your wardrobe with stunning women's wear, sparkling jewellery, and cute kids' outfits.",
     "Find your perfect style. Experience premium quality and unparalleled elegance every single day."
   ];
-
-  useEffect(() => {
-    async function fetchData() {
-      try {
-        const headers = { 'ngrok-skip-browser-warning': 'true' };
-        const catRes = await fetch('/api/categories', { headers });
-        if (!catRes.ok) throw new Error(`API returned ${catRes.status}`);
-        const catData = await catRes.json();
-        if (catData.success) setCategories(catData.categories);
-      } catch (err) {
-        console.error("Error fetching categories:", err);
-        setErrorMsg(err.message || "Failed to load categories.");
-      } finally {
-        setLoading(false);
-      }
-    }
-    fetchData();
-  }, []);
 
   useEffect(() => {
       const interval = setInterval(() => {
@@ -96,7 +72,7 @@ export default function Home() {
             ) : (
                 <div className="category-grid" id="category-grid">
                     {categories.map(cat => (
-                        <div key={cat._id} className="category-card" data-aos="zoom-in" onClick={() => window.location.href = getCategoryUrl(cat)}>
+                        <Link key={cat._id} href={getCategoryUrl(cat)} className="category-card" data-aos="zoom-in" style={{ textDecoration: 'none', color: 'inherit' }}>
                             <div className="category-image-wrap img-skeleton-wrap">
                                 <img 
                                     src={getImageUrl(cat.imageUrl || cat.image || cat.iconUrl || cat.icon)} 
@@ -108,7 +84,7 @@ export default function Home() {
                                 />
                             </div>
                             <p className="category-title">{cat.name}</p>
-                        </div>
+                        </Link>
                     ))}
                 </div>
             )}

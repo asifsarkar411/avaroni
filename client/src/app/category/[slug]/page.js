@@ -3,6 +3,7 @@ import { useState, useEffect, Suspense } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
 
@@ -18,6 +19,7 @@ function CategoryContent() {
     const [categoryName, setCategoryName] = useState('Category');
     const { addToCart } = useCart();
     const { toggleWishlist, isInWishlist } = useWishlist();
+    const { categories } = useStoreData();
 
     const openProduct = (id) => {
         window.dispatchEvent(new CustomEvent('openProductModal', { detail: id }));
@@ -29,12 +31,19 @@ function CategoryContent() {
         async function fetchCategoryData() {
             setLoading(true);
             try {
-                const catRes = await fetch('/api/categories');
-                const catData = await catRes.json();
                 let actualCategoryQuery = slug;
 
-                if (catData.success && Array.isArray(catData.categories)) {
-                    const matchedCategory = catData.categories.find(c => c.slug === slug || c.name.toLowerCase() === slug.toLowerCase());
+                let catList = categories;
+                if (!catList || catList.length === 0) {
+                    const catRes = await fetch('/api/categories');
+                    const catData = await catRes.json();
+                    if (catData.success && Array.isArray(catData.categories)) {
+                        catList = catData.categories;
+                    }
+                }
+
+                if (Array.isArray(catList) && catList.length > 0) {
+                    const matchedCategory = catList.find(c => c.slug === slug || c.name.toLowerCase() === slug.toLowerCase());
                     if (matchedCategory) {
                         setCategoryName(matchedCategory.displayName || matchedCategory.name);
                         actualCategoryQuery = matchedCategory.name;

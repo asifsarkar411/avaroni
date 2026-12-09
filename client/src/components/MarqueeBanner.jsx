@@ -1,33 +1,17 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { usePathname } from 'next/navigation';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function MarqueeBanner() {
     const pathname = usePathname();
-    const [settings, setSettings] = useState(null);
+    const { settings, loading } = useStoreData();
     const [isPaused, setIsPaused] = useState(false);
 
     // Only show on Homepage and Category / Subcategory pages
     const isAllowedPage = pathname === '/' || pathname.startsWith('/category');
 
-    useEffect(() => {
-        if (!isAllowedPage) return;
-
-        async function fetchSettings() {
-            try {
-                const res = await fetch('/api/settings');
-                const data = await res.json();
-                if (data.success && data.settings) {
-                    setSettings(data.settings);
-                }
-            } catch (err) {
-                console.error("Error fetching marquee settings", err);
-            }
-        }
-        fetchSettings();
-    }, [isAllowedPage]);
-
-    if (!isAllowedPage || !settings) return null;
+    if (!isAllowedPage || loading || !settings) return null;
 
     // Check if enabled (default true if not set)
     const isEnabled = settings.marqueeEnabled === undefined || settings.marqueeEnabled === 'true' || settings.marqueeEnabled === true;

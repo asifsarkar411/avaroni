@@ -1,37 +1,76 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { calculateDiscountedPrice, formatDiscountTag } from '@/utils/price';
+
+function getStableReviewCount(id) {
+  if (!id) return 12;
+  let sum = 0;
+  for (let i = 0; i < id.length; i++) sum += id.charCodeAt(i);
+  return (sum % 45) + 5;
+}
 
 export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
   const [activeTab, setActiveTab] = useState(defaultTab);
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
+  const tabCacheRef = useRef({});
   const { addToCart } = useCart();
   const { toggleWishlist, isInWishlist } = useWishlist();
+  const { topSelling, latestProducts, loading: storeLoading } = useStoreData();
 
   useEffect(() => {
+    const activeSection = tabs[activeTab].sectionFilter;
+
+    // Serve default tabs immediately from StoreDataContext without extra API call
+    if (activeSection === 'topSelling' && !storeLoading) {
+      setProducts(topSelling.slice(0, 10));
+      setLoading(false);
+      return;
+    }
+    if (!activeSection && !storeLoading) {
+      setProducts(latestProducts.slice(0, 10));
+      setLoading(false);
+      return;
+    }
+
+    // Serve from in-memory tab cache if already fetched
+    const cacheKey = activeSection || '__all__';
+    if (tabCacheRef.current[cacheKey]) {
+      setProducts(tabCacheRef.current[cacheKey]);
+      setLoading(false);
+      return;
+    }
+
+    if (storeLoading && (activeSection === 'topSelling' || !activeSection)) {
+      setLoading(true);
+      return;
+    }
+
+    let cancelled = false;
     async function fetchProducts() {
       setLoading(true);
       try {
-        const activeSection = tabs[activeTab].sectionFilter;
-        // e.g. sectionFilter = 'topSelling' -> /api/products?section=topSelling
-        const url = activeSection ? `/api/products?section=${activeSection}` : '/api/products';
+        const url = activeSection ? `/api/products?section=${activeSection}&limit=10` : '/api/products?limit=10';
         const res = await fetch(url, { headers: { 'ngrok-skip-browser-warning': 'true' } });
         const data = await res.json();
-        if (data.success) {
-          setProducts(data.products.slice(0, 10)); // Limit to 10 for display
+        if (!cancelled && data.success) {
+          const sliced = data.products.slice(0, 10);
+          tabCacheRef.current[cacheKey] = sliced;
+          setProducts(sliced);
         }
       } catch (err) {
         console.error("Error fetching tab products:", err);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }
     fetchProducts();
-  }, [activeTab, tabs]);
+    return () => { cancelled = true; };
+  }, [activeTab, tabs, storeLoading, topSelling, latestProducts]);
 
   const openProduct = (id) => {
     window.dispatchEvent(new CustomEvent('openProductModal', { detail: id }));
@@ -107,7 +146,7 @@ export default function TabbedProductSection({ title, tabs, defaultTab = 0 }) {
                     <i className="fas fa-star"></i>
                     <i className="fas fa-star"></i>
                     <i className="far fa-star"></i>
-                    <span>({Math.floor(Math.random() * 50) + 1})</span>
+                    <span>({getStableReviewCount(prod._id)})</span>
                   </div>
                   <p className="price">
                     {discountTag ? (

@@ -191,6 +191,39 @@ app.get('/:imageFile', (req, res, next) => {
 });
 
 // ==========================================
+// IN-MEMORY API CACHE & INVALIDATION
+// ==========================================
+const apiCache = new Map();
+const API_CACHE_TTL_MS = 60 * 1000; // 60 seconds
+const PRODUCT_CARD_FIELDS = '_id name price category subcategory imageUrl isAvailable stockQuantity discountType discountValue isTopSelling isTrending isTopRated';
+
+function getCachedData(key) {
+    const entry = apiCache.get(key);
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt) {
+        apiCache.delete(key);
+        return null;
+    }
+    return entry.data;
+}
+
+function setCachedData(key, data, ttlMs = API_CACHE_TTL_MS) {
+    apiCache.set(key, { data, expiresAt: Date.now() + ttlMs });
+}
+
+function clearApiCache() {
+    apiCache.clear();
+}
+
+// Clear cache automatically when admin or public mutations occur
+app.use('/api', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+        clearApiCache();
+    }
+    next();
+});
+
+// ==========================================
 // DATABASE CONNECTION (SERVERLESS OPTIMIZED)
 // ==========================================
 let cachedDb = global.mongoose;
@@ -1285,12 +1318,21 @@ async function syncCategoriesFromDatabase() {
 // Get Categories (Public & Admin)
 app.get('/api/categories', async (req, res) => {
     try {
-        let categories = await Category.find().sort({ createdAt: 1 });
+        const cacheKey = 'categories';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        let categories = await Category.find().sort({ createdAt: 1 }).lean();
         if (!categories || categories.length === 0) {
             await syncCategoriesFromDatabase();
-            categories = await Category.find().sort({ createdAt: 1 });
+            categories = await Category.find().sort({ createdAt: 1 }).lean();
         }
-        res.json({ success: true, categories });
+        const payload = { success: true, categories };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (error) {
         console.error("Get Categories Error:", error);
         res.status(500).json({ success: false, message: "Failed to load categories" });
@@ -1551,8 +1593,17 @@ app.get('/api/vouchers/active', async (req, res) => {
 // 1. Get Flash Sale Banner Config (Public)
 app.get('/api/flash-sale', async (req, res) => {
     try {
-        const flashSale = await FlashSale.findOne().sort({ _id: -1 });
-        res.json({ success: true, flashSale });
+        const cacheKey = 'flash-sale';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        const flashSale = await FlashSale.findOne().sort({ _id: -1 }).lean();
+        const payload = { success: true, flashSale };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (error) {
         console.error("Get Flash Sale Error:", error);
         res.status(500).json({ success: false, message: "Failed to load flash sale banner" });
@@ -1922,9 +1973,64 @@ app.post('/api/admin/blogs/seed-preset', verifyAdminToken, async (req, res) => {
     }
 });
 
-// Get Products (supports ?category=, ?search=, ?section=, no params = all products)
+// Combined Bootstrap Endpoint for Instant Initial Page Load
+app.get('/api/home-data', async (req, res) => {
+    try {
+        const cacheKey = 'home-data';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+
+        const [categoriesRaw, settingsRaw, banners, flashSale, reviews, topSelling, latestProducts] = await Promise.all([
+            Category.find().sort({ createdAt: 1 }).lean(),
+            Settings.find({}, 'key value').lean(),
+            BannerCard.find().sort({ createdAt: 1 }).lean(),
+            FlashSale.findOne().sort({ _id: -1 }).lean(),
+            Review.find({ isPublished: true }).sort({ createdAt: -1 }).limit(15).lean(),
+            Product.find({ isAvailable: { $ne: false }, isTopSelling: true }, PRODUCT_CARD_FIELDS).sort({ _id: -1 }).limit(10).lean(),
+            Product.find({ isAvailable: { $ne: false } }, PRODUCT_CARD_FIELDS).sort({ _id: -1 }).limit(15).lean()
+        ]);
+
+        let categories = categoriesRaw;
+        if (!categories || categories.length === 0) {
+            await syncCategoriesFromDatabase();
+            categories = await Category.find().sort({ createdAt: 1 }).lean();
+        }
+
+        const settings = {};
+        settingsRaw.forEach(s => { settings[s.key] = s.value; });
+
+        const payload = {
+            success: true,
+            categories,
+            settings,
+            banners,
+            flashSale,
+            reviews,
+            topSelling,
+            latestProducts
+        };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
+    } catch (error) {
+        console.error("Get Home Data Error:", error);
+        res.status(500).json({ success: false, message: "Failed to load store data" });
+    }
+});
+
+// Get Products (supports ?category=, ?search=, ?section=, ?limit=, no params = all products)
 app.get('/api/products', async (req, res) => {
     try {
+        const cacheKey = `products:${req.originalUrl}`;
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+
         let filter = { isAvailable: { $ne: false } }; 
         if (req.query.category && req.query.category.toLowerCase() !== 'all') {
             filter.category = { $regex: new RegExp(`^${req.query.category}$`, 'i') };
@@ -1940,8 +2046,17 @@ app.get('/api/products', async (req, res) => {
         if (req.query.section === 'trending') filter.isTrending = true;
         if (req.query.section === 'topRated') filter.isTopRated = true;
 
-        const products = await Product.find(filter).sort({ _id: -1 }); // Newest first
-        res.json({ success: true, products });
+        const limitNum = parseInt(req.query.limit, 10);
+        let query = Product.find(filter, req.query.full === 'true' ? undefined : PRODUCT_CARD_FIELDS).sort({ _id: -1 });
+        if (!Number.isNaN(limitNum) && limitNum > 0) {
+            query = query.limit(Math.min(limitNum, 100));
+        }
+
+        const products = await query.lean();
+        const payload = { success: true, products };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (error) { 
         console.error("Get Products Error:", error);
         res.status(500).json({ success: false }); 
@@ -2175,8 +2290,17 @@ app.post(['/api/orders', '/api/checkout'], async (req, res) => {
 // Get Banner Cards (For the Homepage Slider)
 app.get('/api/banner-cards', async (req, res) => {
     try {
-        const cards = await BannerCard.find().sort({ createdAt: 1 });
-        res.json({ success: true, cards });
+        const cacheKey = 'banner-cards';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        const cards = await BannerCard.find().sort({ createdAt: 1 }).lean();
+        const payload = { success: true, cards };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (error) { 
         console.error("Get Banner Cards Error:", error);
         res.status(500).json({ success: false }); 
@@ -2215,8 +2339,17 @@ app.post('/api/reviews', async (req, res) => {
 // Fetch Published Reviews (For Homepage Slider)
 app.get('/api/reviews/published', async (req, res) => {
     try {
-        const reviews = await Review.find({ isPublished: true }).sort({ createdAt: -1 });
-        res.json({ success: true, reviews });
+        const cacheKey = 'reviews-published';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        const reviews = await Review.find({ isPublished: true }).sort({ createdAt: -1 }).limit(15).lean();
+        const payload = { success: true, reviews };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (error) {
         console.error("Get Published Reviews Error:", error);
         res.status(500).json({ success: false, message: "Failed to fetch reviews." });
@@ -2425,10 +2558,19 @@ app.delete('/api/admin/settings/popup', verifyAdminToken, async (req, res) => {
 // Get global settings (public)
 app.get('/api/settings', async (req, res) => {
     try {
-        const settings = await Settings.find({});
+        const cacheKey = 'settings';
+        const cached = getCachedData(cacheKey);
+        if (cached) {
+            res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+            return res.json(cached);
+        }
+        const settings = await Settings.find({}, 'key value').lean();
         const settingsMap = {};
         settings.forEach(s => settingsMap[s.key] = s.value);
-        res.json({ success: true, settings: settingsMap });
+        const payload = { success: true, settings: settingsMap };
+        setCachedData(cacheKey, payload);
+        res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+        res.json(payload);
     } catch (err) {
         console.error("Get Settings Error:", err);
         res.status(500).json({ success: false, message: "Internal server error." });

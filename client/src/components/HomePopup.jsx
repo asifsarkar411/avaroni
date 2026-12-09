@@ -1,15 +1,17 @@
 'use client';
 import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function HomePopup() {
     const pathname = usePathname();
+    const { settings, loading } = useStoreData();
     const [popupData, setPopupData] = useState(null);
     const [isOpen, setIsOpen] = useState(false);
 
     useEffect(() => {
         // ONLY show on homepage
-        if (pathname !== '/') return;
+        if (pathname !== '/' || loading || !settings) return;
 
         // Check if already shown once in this session
         try {
@@ -17,38 +19,26 @@ export default function HomePopup() {
             if (hasSeen) return;
         } catch (e) {}
 
-        async function loadPopup() {
-            try {
-                const res = await fetch('/api/settings');
-                const data = await res.json();
-                if (!data.success || !data.settings) return;
+        const { popupImage, popupEnabled, popupLink } = settings;
+        const isEnabled = popupEnabled === undefined || popupEnabled === 'true' || popupEnabled === true;
 
-                const { popupImage, popupEnabled, popupLink } = data.settings;
-                const isEnabled = popupEnabled === undefined || popupEnabled === 'true' || popupEnabled === true;
+        if (isEnabled && popupImage && popupImage.trim()) {
+            setPopupData({
+                image: popupImage.trim(),
+                link: popupLink && popupLink.trim() ? popupLink.trim() : ''
+            });
+            
+            // Show popup with a smooth slight delay
+            const timer = setTimeout(() => {
+                setIsOpen(true);
+                try {
+                    sessionStorage.setItem('avaroni_home_popup_seen', 'true');
+                } catch (e) {}
+            }, 800);
 
-                if (isEnabled && popupImage && popupImage.trim()) {
-                    setPopupData({
-                        image: popupImage.trim(),
-                        link: popupLink && popupLink.trim() ? popupLink.trim() : ''
-                    });
-                    
-                    // Show popup with a smooth slight delay
-                    const timer = setTimeout(() => {
-                        setIsOpen(true);
-                        try {
-                            sessionStorage.setItem('avaroni_home_popup_seen', 'true');
-                        } catch (e) {}
-                    }, 800);
-
-                    return () => clearTimeout(timer);
-                }
-            } catch (err) {
-                console.error("Error loading home popup:", err);
-            }
+            return () => clearTimeout(timer);
         }
-
-        loadPopup();
-    }, [pathname]);
+    }, [pathname, loading, settings]);
 
     // Handle Escape key to close
     useEffect(() => {

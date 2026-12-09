@@ -1,25 +1,13 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { useRouter } from 'next/navigation';
 import { getImageUrl } from '@/utils/image';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function HeroSlider() {
-    const [banners, setBanners] = useState([]);
+    const router = useRouter();
+    const { banners } = useStoreData();
     const [currentIndex, setCurrentIndex] = useState(0);
-
-    useEffect(() => {
-        async function fetchBanners() {
-            try {
-                const res = await fetch('/api/banner-cards');
-                const data = await res.json();
-                if (data.success && data.cards && data.cards.length > 0) {
-                    setBanners(data.cards);
-                }
-            } catch (err) {
-                console.error("Error fetching banners", err);
-            }
-        }
-        fetchBanners();
-    }, []);
 
     useEffect(() => {
         if (banners.length <= 1) return;
@@ -59,7 +47,7 @@ export default function HeroSlider() {
                     transition: 'opacity 0.8s ease-in-out',
                     zIndex: index === currentIndex ? 1 : 0,
                     cursor: banner.link ? 'pointer' : 'default'
-                }} onClick={() => banner.link && (window.location.href = banner.link)}>
+                }} onClick={() => banner.link && (banner.link.startsWith('http') ? window.location.href = banner.link : router.push(banner.link))}>
                     <img 
                         src={getImageUrl(banner.images && banner.images[0] ? banner.images[0] : banner.imageUrl)} 
                         alt="Hero Banner" 

@@ -1,24 +1,10 @@
 'use client';
-import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function Footer() {
-  const [brandName, setBrandName] = useState('AVARONI');
-
-  useEffect(() => {
-    async function fetchBrandName() {
-      try {
-        const res = await fetch('/api/settings');
-        const data = await res.json();
-        if (data.success && data.settings.brandName) {
-          setBrandName(data.settings.brandName);
-        }
-      } catch (err) {
-        // Fallback to default
-      }
-    }
-    fetchBrandName();
-  }, []);
+  const { settings } = useStoreData();
+  const brandName = settings?.brandName || 'AVARONI';
 
   return (
     <>

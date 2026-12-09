@@ -1,24 +1,10 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function ReviewsSlider() {
-    const [reviews, setReviews] = useState([]);
+    const { reviews } = useStoreData();
     const [currentIndex, setCurrentIndex] = useState(0);
-
-    useEffect(() => {
-        async function fetchReviews() {
-            try {
-                const res = await fetch('/api/reviews/published');
-                const data = await res.json();
-                if (data.success && data.reviews && data.reviews.length > 0) {
-                    setReviews(data.reviews);
-                }
-            } catch (err) {
-                console.error("Error fetching reviews", err);
-            }
-        }
-        fetchReviews();
-    }, []);
 
     useEffect(() => {
         if (reviews.length <= 1) return;

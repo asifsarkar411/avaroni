@@ -1,8 +1,24 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
     compress: true,
+    images: {
+        formats: ['image/avif', 'image/webp'],
+        minimumCacheTTL: 604800,
+    },
     async headers() {
         return [
+            {
+                source: '/img/:path*',
+                headers: [
+                    { key: 'Cache-Control', value: 'public, max-age=604800, immutable' }
+                ],
+            },
+            {
+                source: '/uploads/:path*',
+                headers: [
+                    { key: 'Cache-Control', value: 'public, max-age=604800, immutable' }
+                ],
+            },
             {
                 source: '/(.*)',
                 headers: [

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useCart } from '@/context/CartContext';
 import { useWishlist } from '@/context/WishlistContext';
+import { useStoreData } from '@/context/StoreDataContext';
 import { getImageUrl } from '@/utils/image';
 import { getCategoryUrl } from '@/utils/category';
 
@@ -11,68 +12,36 @@ export default function Navbar({ onMenuClick }) {
     const router = useRouter();
     const { cartCount } = useCart();
     const { wishlist } = useWishlist();
+    const { categories, settings, latestProducts } = useStoreData();
     const [searchQuery, setSearchQuery] = useState('');
     const [searchResults, setSearchResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
-    const [categories, setCategories] = useState([]);
     const [subcategories, setSubcategories] = useState([]);
     const [featuredProducts, setFeaturedProducts] = useState([]);
     const [selectedFilter, setSelectedFilter] = useState('all');
-    const [brandLogo, setBrandLogo] = useState('/img/profile_image.jpg');
-    const [brandName, setBrandName] = useState('AVARONI');
+    const brandLogo = settings?.brandLogo || '/img/profile_image.jpg';
+    const brandName = settings?.brandName || 'AVARONI';
     const searchRef = useRef(null);
 
     useEffect(() => {
-        async function fetchInitialData() {
-            try {
-                const [catRes, setRes, prodRes] = await Promise.all([
-                    fetch('/api/categories'),
-                    fetch('/api/settings'),
-                    fetch('/api/products')
-                ]);
-                
-                const catData = await catRes.json();
-                if (catData.success && Array.isArray(catData.categories)) {
-                    setCategories(catData.categories);
-
-                    // Extract all unique subcategories from categories
-                    const subSet = new Set();
-                    catData.categories.forEach(c => {
-                        if (Array.isArray(c.subcategories)) {
-                            c.subcategories.forEach(s => {
-                                if (s && s.trim()) subSet.add(s.trim());
-                            });
-                        }
-                    });
-                    setSubcategories(Array.from(subSet).sort());
-                }
-
-                const setData = await setRes.json();
-                if (setData.success) {
-                    if (setData.settings.brandLogo) setBrandLogo(setData.settings.brandLogo);
-                    if (setData.settings.brandName) setBrandName(setData.settings.brandName);
-                }
-
-                const prodData = await prodRes.json();
-                if (prodData.success && Array.isArray(prodData.products)) {
-                    setFeaturedProducts(prodData.products.slice(0, 15));
-                    
-                    // Also check products for any additional subcategories
-                    setSubcategories(prev => {
-                        const set = new Set(prev);
-                        prodData.products.forEach(p => {
-                            if (p.subcategory && p.subcategory.trim()) set.add(p.subcategory.trim());
-                        });
-                        return Array.from(set).sort();
+        const subSet = new Set();
+        if (Array.isArray(categories)) {
+            categories.forEach(c => {
+                if (Array.isArray(c.subcategories)) {
+                    c.subcategories.forEach(s => {
+                        if (s && s.trim()) subSet.add(s.trim());
                     });
                 }
-
-            } catch (err) {
-                console.error("Navbar data fetch error", err);
-            }
+            });
         }
-        fetchInitialData();
-    }, []);
+        if (Array.isArray(latestProducts)) {
+            setFeaturedProducts(latestProducts.slice(0, 15));
+            latestProducts.forEach(p => {
+                if (p.subcategory && p.subcategory.trim()) subSet.add(p.subcategory.trim());
+            });
+        }
+        setSubcategories(Array.from(subSet).sort());
+    }, [categories, latestProducts]);
 
     useEffect(() => {
         const handleClickOutside = (event) => {

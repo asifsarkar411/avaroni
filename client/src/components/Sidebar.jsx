@@ -4,38 +4,14 @@ import Link from 'next/link';
 import { getImageUrl } from '@/utils/image';
 import { getCategoryUrl } from '@/utils/category';
 import { useAuth } from '@/context/AuthContext';
+import { useStoreData } from '@/context/StoreDataContext';
 
 export default function Sidebar({ isOpen, onClose }) {
     const { user } = useAuth();
-    const [categories, setCategories] = useState([]);
-    const [brandLogo, setBrandLogo] = useState('/img/profile_image.jpg');
-    const [brandName, setBrandName] = useState('AVARONI');
+    const { categories, settings } = useStoreData();
+    const brandLogo = settings?.brandLogo || '/img/profile_image.jpg';
+    const brandName = settings?.brandName || 'AVARONI';
     const [openCategory, setOpenCategory] = useState(null);
-
-    useEffect(() => {
-        async function fetchSettingsAndCategories() {
-            try {
-                const [catRes, setRes] = await Promise.all([
-                    fetch('/api/categories'),
-                    fetch('/api/settings')
-                ]);
-                
-                const catData = await catRes.json();
-                if (catData.success && Array.isArray(catData.categories)) {
-                    setCategories(catData.categories);
-                }
-
-                const setData = await setRes.json();
-                if (setData.success && setData.settings) {
-                    if (setData.settings.brandLogo) setBrandLogo(setData.settings.brandLogo);
-                    if (setData.settings.brandName) setBrandName(setData.settings.brandName);
-                }
-            } catch (err) {
-                console.error("Sidebar category fetch error", err);
-            }
-        }
-        fetchSettingsAndCategories();
-    }, []);
 
     const toggleAccordion = (catId) => {
         setOpenCategory(prev => (prev === catId ? null : catId));

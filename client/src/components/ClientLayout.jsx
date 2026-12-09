@@ -1,22 +1,36 @@
 'use client';
 import { useState, useEffect } from 'react';
+import dynamic from 'next/dynamic';
 import Navbar from './Navbar';
 import Sidebar from './Sidebar';
-import ProductModal from './ProductModal';
 import MarqueeBanner from './MarqueeBanner';
 import HomePopup from './HomePopup';
-import AOS from 'aos';
+import 'aos/dist/aos.css';
+
+const ProductModal = dynamic(() => import('./ProductModal'), { ssr: false });
 
 export default function ClientLayout({ children }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   useEffect(() => {
-    AOS.init({ 
-      duration: 600, 
-      once: true, 
-      offset: 30,
-      easing: 'ease-in-out'
-    });
+    const initAos = () => {
+      import('aos').then((AOS) => {
+        AOS.default.init({
+          duration: 500,
+          once: true,
+          offset: 30,
+          easing: 'ease-in-out'
+        });
+      });
+    };
+
+    if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+      const id = window.requestIdleCallback(initAos, { timeout: 300 });
+      return () => window.cancelIdleCallback(id);
+    } else {
+      const timer = setTimeout(initAos, 50);
+      return () => clearTimeout(timer);
+    }
   }, []);
 
   useEffect(() => {
